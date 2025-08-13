@@ -1,0 +1,523 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f172a">
+  <title>TimePunch — Feuille de temps + Paie (QC-Construction)</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#111827; --muted:#94a3b8; --text:#e5e7eb;
+      --accent:#22c55e; --accent2:#3b82f6; --danger:#ef4444; --border:#1f2937; --card:#0f172a;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    header{position:sticky;top:0;background:linear-gradient(180deg,#0b1020 0%,rgba(11,16,32,.9) 80%,rgba(11,16,32,0));padding:12px 16px;backdrop-filter:blur(6px);z-index:10;border-bottom:1px solid var(--border)}
+    h1{margin:0;font-size:20px;letter-spacing:.3px}
+    .wrap{max-width:1200px;margin:0 auto;padding:16px}
+    .grid{display:grid;gap:12px}
+    @media(min-width:980px){.grid.cols-3{grid-template-columns:1.2fr 1fr 1fr}}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select,button,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:#0b1224;color:var(--text);font-size:16px}
+    .row{display:flex;gap:8px;flex-wrap:wrap}
+    .row>*{flex:1}
+    .btn{cursor:pointer;border:1px solid var(--border);background:#0b1224;transition:.15s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+    .btn:active{transform:translateY(1px)}
+    .btn.accent{background:linear-gradient(180deg,#18b05b,#11914b);border-color:#107e42}
+    .btn.info{background:linear-gradient(180deg,#3b82f6,#2563eb);border-color:#1d4ed8}
+    .btn.warn{background:linear-gradient(180deg,#f59e0b,#d97706);border-color:#b45309}
+    .btn.danger{background:linear-gradient(180deg,#ef4444,#dc2626);border-color:#b91c1c}
+    .pill{padding:4px 10px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--muted)}
+    .kpi{display:flex;align-items:baseline;gap:8px}
+    .kpi b{font-size:22px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{border-bottom:1px solid var(--border);padding:10px 8px;vertical-align:middle}
+    th{color:var(--muted);font-weight:600;text-align:left}
+    tr:hover td{background:#0b1224}
+    .right{text-align:right}.small{font-size:12px}.muted{color:var(--muted)}
+    .sticky-actions{position:sticky;bottom:0;background:linear-gradient(0deg,#0b1020 0%,rgba(11,16,32,.9) 80%,rgba(11,16,32,0));padding:12px;border-top:1px solid var(--border);z-index:10}
+    dialog{border:none;border-radius:12px;background:#0b1020;color:var(--text);padding:0;max-width:720px;width:95%}
+    dialog .inner{padding:16px}
+    dialog::backdrop{background:rgba(0,0,0,.6)}
+    @media print { header,.sticky-actions,.no-print, dialog{display:none!important} body{background:white;color:black} table,th,td{border:1px solid #999} }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap row" style="align-items:center">
+      <h1>TimePunch — Feuille de temps + Paie (QC)</h1>
+      <span class="pill" id="now"></span>
+      <button class="btn info" id="openSettings">⚙️ Paramètres paie</button>
+      <button class="btn ghost" id="aboutBtn">ℹ️ À propos</button>
+    </div>
+  </header>
+
+  <main class="wrap grid cols-3">
+    <!-- LEFT: Controls -->
+    <section class="card">
+      <h2 style="margin:0 0 12px 0;font-size:18px">Démarrer un punch</h2>
+      <div class="row">
+        <div>
+          <label>Employé</label>
+          <div class="row">
+            <select id="employee"></select>
+            <button class="btn" id="addEmpBtn" title="Ajouter">＋</button>
+          </div>
+          <div class="small muted">Le taux horaire est défini par employé (paramètres)</div>
+        </div>
+        <div>
+          <label>Projet / Chantier</label>
+          <div class="row">
+            <input id="job" placeholder="Ex.: Usine IND-4022, Brossard" />
+            <button class="btn" id="addJobBtn" title="Enregistrer">💾</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Note</label>
+          <input id="note" placeholder="Ex.: Murs non porteurs, niveau 2" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Pause (minutes)</label>
+          <input id="breakMin" type="number" inputmode="numeric" min="0" step="5" placeholder="0" />
+        </div>
+        <div>
+          <label>GPS (optionnel)</label>
+          <button class="btn info" id="geoBtn">📍 Capturer</button>
+          <div class="small muted" id="geoStatus">—</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button class="btn accent" id="inBtn">⏱️ Entrée</button>
+        <button class="btn warn" id="breakBtn">☕ Pause</button>
+        <button class="btn danger" id="outBtn">🛑 Sortie</button>
+      </div>
+      <div class="small muted">Semaine ISO (lundi) : <span id="weekStart"></span> • Fuseau : <span id="tz"></span></div>
+    </section>
+
+    <!-- MIDDLE: KPIs -->
+    <section class="card">
+      <h2 style="margin:0 0 12px 0;font-size:18px">Résumé hebdo</h2>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">
+        <div class="kpi"><span class="muted">Total semaine</span> <b id="k_total">0:00</b></div>
+        <div class="kpi"><span class="muted">Heures aujourd’hui</span> <b id="k_today">0:00</b></div>
+        <div class="kpi"><span class="muted">Overtime &gt; 40 h</span> <b id="k_ot">0:00</b></div>
+        <div class="kpi"><span class="muted">Punch actif</span> <b id="k_active">—</b></div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:12px 0">
+      <div class="small muted">Chaque entrée affiche maintenant : Brut, Déductions employé, Net versé, + Coût employeur.</div>
+    </section>
+
+    <!-- RIGHT: Actions -->
+    <section class="card">
+      <h2 style="margin:0 0 12px 0;font-size:18px">Actions</h2>
+      <div class="row">
+        <button class="btn" id="demoBtn">Charger données démo</button>
+        <button class="btn" id="clearBtn">Vider tout</button>
+        <button class="btn" id="exportBtn">Exporter CSV</button>
+        <button class="btn" id="printBtn">Imprimer</button>
+      </div>
+    </section>
+
+    <!-- FULL WIDTH TABLE -->
+    <section class="card" style="grid-column:1/-1">
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0;font-size:18px">Entrées de temps</h2>
+        <span class="pill" id="weekLabel"></span>
+      </div>
+      <div class="row">
+        <div class="row"><label class="muted">Filtrer employé</label><select id="filterEmp"></select></div>
+        <div class="row"><label class="muted">Filtrer chantier</label><select id="filterJob"></select></div>
+      </div>
+      <div style="overflow:auto">
+        <table id="tbl">
+          <thead>
+            <tr>
+              <th>Date</</th>
+              <th>Employé</th>
+              <th>Projet</th>
+              <th>Entrée</th>
+              <th>Sortie</th>
+              <th>Pause</th>
+              <th class="right">Durée</th>
+              <th class="right">Brut</th>
+              <th class="right small">Déduc. employé</th>
+              <th class="right">Net</th>
+              <th class="right small">Coût employeur</th>
+              <th>Note</th>
+              <th>GPS</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+          <tfoot>
+            <tr>
+              <td colspan="6" class="right"><b>Total (filtre)</b></td>
+              <td class="right" id="tfootH">0:00</td>
+              <td class="right" id="tfootBrut">$0.00</td>
+              <td class="right small" id="tfootDed">$0.00</td>
+              <td class="right" id="tfootNet">$0.00</td>
+              <td class="right small" id="tfootCost">$0.00</td>
+              <td colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="sticky-actions no-print">
+    <div class="wrap row">
+      <button class="btn accent" id="inBtn2">⏱️ Entrée</button>
+      <button class="btn warn" id="breakBtn2">☕ Pause</button>
+      <button class="btn danger" id="outBtn2">🛑 Sortie</button>
+    </div>
+  </div>
+
+  <!-- Settings dialog -->
+  <dialog id="settings">
+    <div class="inner">
+      <h3 style="margin:0 0 10px 0">Paramètres paie (Québec – construction)</h3>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+        <div class="card">
+          <h4 style="margin:0 0 8px 0">Employés & taux</h4>
+          <div id="empList"></div>
+          <div class="row" style="margin-top:8px">
+            <input id="newEmpName" placeholder="Nom (ex.: Gabriel Dubuc)" />
+            <input id="newEmpRate" type="number" step="0.01" placeholder="Taux $/h" />
+            <button class="btn" id="addEmpSettings">Ajouter</button>
+          </div>
+          <div class="small muted">Par défaut, « Gabriel Dubuc (Apprenti 3) » est créé avec <b>$41.69/h</b> (Charpentier-menuisier, ICI, 27 avril 2025 – ACQ).</div>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 8px 0">Composantes employé (déductions)</h4>
+          <div class="row"><label>RRQ %</label><input id="rrq_e" type="number" step="0.01" /></div>
+          <div class="row"><label>AE %</label><input id="ae_e" type="number" step="0.01" /></div>
+          <div class="row"><label>RQAP %</label><input id="rqap_e" type="number" step="0.01" /></div>
+          <div class="row"><label>CCQ (salarié) $/h</label><input id="ccq_emp_ph" type="number" step="0.01" /></div>
+          <div class="row"><label>Impôts estimés %</label><input id="tax_emp" type="number" step="0.01" /></div>
+          <div class="small muted">Les impôts varient par situation; tu peux ajuster le % estimé.</div>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 8px 0">Composantes employeur</h4>
+          <div class="row"><label>CCQ (patronal) $/h</label><input id="ccq_pat_ph" type="number" step="0.01" /></div>
+          <div class="row"><label>CNESST %</label><input id="cnesst" type="number" step="0.01" /></div>
+          <div class="row"><label>FSS %</label><input id="fss" type="number" step="0.01" /></div>
+          <div class="row"><label>RRQ (employeur) %</label><input id="rrq_p" type="number" step="0.01" /></div>
+          <div class="row"><label>AE (employeur) %</label><input id="ae_p" type="number" step="0.01" /></div>
+          <div class="row"><label>RQAP (employeur) %</label><input id="rqap_p" type="number" step="0.01" /></div>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 8px 0">Gains additionnels</h4>
+          <div class="row"><label>Vacances + fériés %</label><input id="vac" type="number" step="0.01" /></div>
+          <div class="row"><label>Prime soir/nuit %</label><input id="shift" type="number" step="0.01" /></div>
+          <div class="row"><label>Heures sup. (>40h) multiplicateur</label><input id="ot_mult" type="number" step="0.01" /></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn accent" id="saveSettings">Sauver</button>
+        <button class="btn" id="closeSettings">Fermer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="about">
+    <div class="inner">
+      <h3 style="margin:0 0 8px 0">À propos & sources</h3>
+      <p class="small">
+        Taux horaire par défaut pour « Apprenti 3 (charpentier-menuisier, ICI) » : <b>41,69 $/h</b> (27 avril 2025). Source : ACQ, « Taux 27 avril 2025 ».
+        Cotisation patronale apprenti CCQ par défaut : <b>4,09 $/h</b> (entrée en vigueur 27 avril 2025). Source : CCQ.
+        Les autres pourcentages sont des valeurs pratiques modifiables (RRQ/AE/RQAP/FSS/CNESST).
+      </p>
+      <ul class="small">
+        <li>ACQ — Grilles ICI 27 avril 2025 : « apprenti - période 3 : 41,69 »</li>
+        <li>CCQ — Nouveaux taux en vigueur dès le 27 avril 2025 : « Cotisation patronale pour apprenti : 4,09 $/h »</li>
+      </ul>
+      <div class="row"><button class="btn" id="closeAbout">Fermer</button></div>
+    </div>
+  </dialog>
+
+<script>
+(function(){
+  const $ = s=>document.querySelector(s);
+  const $$ = s=>Array.from(document.querySelectorAll(s));
+  const pad=n=>String(n).padStart(2,'0');
+  const fmtMoney = n => '$'+n.toFixed(2);
+  const toISO = d => new Date(d).toISOString();
+  const fromISO = s => new Date(s);
+  const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const fmtDate = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const minutes = ms => Math.round(ms/60000);
+  const fmtHM = m => `${Math.floor(m/60)}:${pad(Math.abs(m%60))}`;
+  const startOfISOWeek = (d)=>{ const x=new Date(d); const day=(x.getDay()+6)%7; x.setHours(0,0,0,0); x.setDate(x.getDate()-day); return x; };
+  const tzName = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  const LS='timepunch_v2';
+  let state = JSON.parse(localStorage.getItem(LS)||'{}');
+  if(!state.employees){
+    state = {
+      employees:[{name:"Gabriel Dubuc (Apprenti 3)", rate:41.69}],
+      jobs:[],
+      punches:[],
+      settings:{
+        rrq_e:5.40, ae_e:1.66, rqap_e:0.494, ccq_emp_ph:0.00, tax_emp:12.00,
+        ccq_pat_ph:4.09, cnesst:3.50, fss:4.26, rrq_p:5.40, ae_p:2.28, rqap_p:0.692,
+        vac:13.00, shift:0.00, ot_mult:1.50
+      }
+    };
+  }
+  const save=()=>localStorage.setItem(LS, JSON.stringify(state));
+
+  // Header info
+  function nowTick(){
+    $('#now').textContent = new Date().toLocaleString('fr-CA',{dateStyle:'medium', timeStyle:'short'});
+    requestAnimationFrame(()=>setTimeout(nowTick,1000));
+  }
+  $('#tz').textContent = tzName;
+  const wk = startOfISOWeek(new Date());
+  $('#weekStart').textContent = wk.toLocaleDateString('fr-CA');
+  $('#weekLabel').textContent = `Semaine du ${wk.toLocaleDateString('fr-CA')}`;
+  nowTick();
+
+  // Employees
+  function refreshEmpSelects(){
+    const empSel = $('#employee'), f1 = $('#filterEmp');
+    function fill(select, all){
+      select.innerHTML='';
+      if(all){ const o=document.createElement('option'); o.value='*'; o.textContent='Tous'; select.appendChild(o); }
+      state.employees.forEach(e=>{
+        const o=document.createElement('option'); o.value=e.name; o.textContent=`${e.name}`; select.appendChild(o);
+      });
+    }
+    fill(empSel,false);
+    fill(f1,true);
+  }
+  function refreshEmpList(){
+    const box = $('#empList'); box.innerHTML='';
+    state.employees.forEach((e,idx)=>{
+      const row = document.createElement('div');
+      row.className='row'; row.style.marginBottom='6px';
+      row.innerHTML = `<input value="${e.name}" data-emp="${idx}" class="empName">
+                       <input type="number" step="0.01" value="${e.rate}" data-rate="${idx}" class="empRate">
+                       <button class="btn small" data-del="${idx}">Suppr.</button>`;
+      box.appendChild(row);
+    });
+    $$('#empList [data-del]').forEach(b=>b.addEventListener('click', e=>{
+      const i = Number(e.currentTarget.getAttribute('data-del')); state.employees.splice(i,1); save(); refreshEmpSelects(); refreshEmpList();
+    }));
+    $$('#empList .empName').forEach(inp=>inp.addEventListener('change', e=>{
+      const i=Number(e.currentTarget.getAttribute('data-emp')); state.employees[i].name = e.target.value; save(); refreshEmpSelects();
+    }));
+    $$('#empList .empRate').forEach(inp=>inp.addEventListener('change', e=>{
+      const i=Number(e.currentTarget.getAttribute('data-rate')); state.employees[i].rate = Number(e.target.value||0); save();
+    }));
+  }
+  refreshEmpSelects();
+
+  // Jobs filter
+  function refreshJobs(){
+    const f2 = $('#filterJob'); f2.innerHTML='';
+    const all = ['*', ...state.jobs];
+    all.forEach(j=>{ const o=document.createElement('option'); o.value=j; o.textContent = j==='*'?'Tous':j; f2.appendChild(o); });
+  }
+  refreshJobs();
+
+  // Geo
+  let lastGeo=null;
+  $('#geoBtn').addEventListener('click', ()=>{
+    $('#geoStatus').textContent = 'Acquisition…';
+    if(!navigator.geolocation){ $('#geoStatus').textContent='Non supporté'; return; }
+    navigator.geolocation.getCurrentPosition(pos=>{
+      lastGeo={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy};
+      $('#geoStatus').textContent = `${lastGeo.lat.toFixed(5)}, ${lastGeo.lng.toFixed(5)} (±${Math.round(lastGeo.acc)} m)`;
+    }, _=> $('#geoStatus').textContent='Refusée/indispo', {enableHighAccuracy:true, timeout:7000});
+  });
+
+  // Punch logic
+  const jobIn = $('#job'), noteIn=$('#note'), breakIn=$('#breakMin');
+  function getRateFor(name){
+    const e = state.employees.find(x=>x.name===name);
+    return e?Number(e.rate||0):0;
+  }
+  function activePunch(name){ return state.punches.find(p=>!p.out && p.employee===name); }
+  function punchIn(){
+    const emp=$('#employee').value; const job=(jobIn.value||'Sans titre').trim(); const note=(noteIn.value||'').trim();
+    state.punches.unshift({ id:crypto.randomUUID(), employee:emp, job, in:toISO(new Date()), out:null, breakMin:Number(breakIn.value||0), note, geoIn:lastGeo, geoOut:null });
+    lastGeo=null; $('#geoStatus').textContent='—'; noteIn.value=''; breakIn.value=''; save(); rebuild();
+  }
+  function punchBreak(){
+    const emp=$('#employee').value; const p=activePunch(emp); if(!p){alert("Aucun punch actif");return;}
+    const add = Number(prompt("Minutes de pause à ajouter ?","30")||0); if(add>0){ p.breakMin=(p.breakMin||0)+add; save(); rebuild(); }
+  }
+  function punchOut(){
+    const emp=$('#employee').value; const p=activePunch(emp); if(!p){alert("Aucun punch actif");return;}
+    p.out=toISO(new Date()); p.geoOut=lastGeo; lastGeo=null; $('#geoStatus').textContent='—'; save(); rebuild();
+  }
+  function durMin(p){ const end=p.out?fromISO(p.out):new Date(); const tot=minutes(end - fromISO(p.in)); return Math.max(0, tot-(p.breakMin||0)); }
+
+  // Settings
+  const S = state.settings;
+  function openSettings(){
+    // fill inputs
+    $('#rrq_e').value=S.rrq_e; $('#ae_e').value=S.ae_e; $('#rqap_e').value=S.rqap_e; $('#ccq_emp_ph').value=S.ccq_emp_ph; $('#tax_emp').value=S.tax_emp;
+    $('#ccq_pat_ph').value=S.ccq_pat_ph; $('#cnesst').value=S.cnesst; $('#fss').value=S.fss; $('#rrq_p').value=S.rrq_p; $('#ae_p').value=S.ae_p; $('#rqap_p').value=S.rqap_p;
+    $('#vac').value=S.vac; $('#shift').value=S.shift; $('#ot_mult').value=S.ot_mult;
+    refreshEmpList();
+    $('#settings').showModal();
+  }
+  function saveSettings(){
+    const ids=['rrq_e','ae_e','rqap_e','ccq_emp_ph','tax_emp','ccq_pat_ph','cnesst','fss','rrq_p','ae_p','rqap_p','vac','shift','ot_mult'];
+    ids.forEach(id=> S[id]=Number($('#'+id).value||0));
+    save(); $('#settings').close(); rebuild();
+  }
+  $('#openSettings').addEventListener('click', openSettings);
+  $('#closeSettings').addEventListener('click', ()=>$('#settings').close());
+  $('#saveSettings').addEventListener('click', saveSettings);
+  $('#aboutBtn').addEventListener('click', ()=>$('#about').showModal());
+  $('#closeAbout').addEventListener('click', ()=>$('#about').close());
+
+  $('#addEmpSettings').addEventListener('click', ()=>{
+    const n=$('#newEmpName').value.trim(); const r=Number($('#newEmpRate').value||0);
+    if(!n || !r){ alert("Nom et taux requis"); return; }
+    state.employees.push({name:n, rate:r}); save(); $('#newEmpName').value=''; $('#newEmpRate').value=''; refreshEmpSelects(); refreshEmpList();
+  });
+
+  // Add/remove employees/jobs from main
+  $('#addEmpBtn').addEventListener('click', ()=>{
+    openSettings();
+  });
+  $('#addJobBtn').addEventListener('click', ()=>{
+    const j=(jobIn.value||'').trim(); if(j && !state.jobs.includes(j)){ state.jobs.push(j); save(); refreshJobs(); }
+  });
+
+  // Rebuild table
+  function calcPayroll(name, minutesWorked){
+    const hrs = minutesWorked/60;
+    const rate = getRateFor(name);
+    const grossBase = hrs * rate;
+    const addVac = grossBase * (S.vac/100);
+    const gross = grossBase + addVac;
+    // Employee deductions (simplified configurable)
+    const rrq_e = grossBase * (S.rrq_e/100);
+    const ae_e = grossBase * (S.ae_e/100);
+    const rqap_e = grossBase * (S.rqap_e/100);
+    const ccq_emp = hrs * S.ccq_emp_ph;
+    const tax_e = gross * (S.tax_emp/100);
+    const dedTotal = rrq_e + ae_e + rqap_e + ccq_emp + tax_e;
+    const net = Math.max(0, gross - dedTotal);
+    // Employer cost
+    const ccq_pat = hrs * S.ccq_pat_ph;
+    const cnesst = grossBase * (S.cnesst/100);
+    const fss = grossBase * (S.fss/100);
+    const rrq_p = grossBase * (S.rrq_p/100);
+    const ae_p = grossBase * (S.ae_p/100);
+    const rqap_p = grossBase * (S.rqap_p/100);
+    const employerCost = gross + ccq_pat + cnesst + fss + rrq_p + ae_p + rqap_p;
+    return {hrs, rate, gross, dedTotal, net, employerCost};
+  }
+
+  function rebuild(){
+    refreshEmpSelects();
+    const fEmp=$('#filterEmp').value||'*'; const fJob=$('#filterJob').value||'*';
+    const body = $('#tbl tbody'); body.innerHTML='';
+    let sumMin=0, sumBrut=0, sumDed=0, sumNet=0, sumCost=0;
+    state.punches.filter(p=>(fEmp==='*'||p.employee===fEmp)&&(fJob==='*'||p.job===fJob)).forEach(p=>{
+      const dIn=fromISO(p.in); const dOut=p.out?fromISO(p.out):null;
+      const dur=durMin(p); sumMin+=dur;
+      const pay = calcPayroll(p.employee, dur);
+      sumBrut+=pay.gross; sumDed+=pay.dedTotal; sumNet+=pay.net; sumCost+=pay.employerCost;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${fmtDate(dIn)}</td>
+        <td>${p.employee}</td>
+        <td>${p.job}</td>
+        <td>${fmtTime(dIn)}</td>
+        <td>${dOut?fmtTime(dOut):'<span class="small muted">En cours</span>'}</td>
+        <td><button class="btn small" data-edit="${p.id}">${p.breakMin||0} min</button></td>
+        <td class="right"><b>${fmtHM(dur)}</b></td>
+        <td class="right">${fmtMoney(pay.gross)}</td>
+        <td class="right small">${fmtMoney(pay.dedTotal)}</td>
+        <td class="right"><b>${fmtMoney(pay.net)}</b></td>
+        <td class="right small">${fmtMoney(pay.employerCost)}</td>
+        <td>${p.note||''}</td>
+        <td class="small muted">${p.geoIn?`IN ${p.geoIn.lat.toFixed(3)},${p.geoIn.lng.toFixed(3)}`:''} ${p.geoOut?`<br/>OUT ${p.geoOut.lat.toFixed(3)},${p.geoOut.lng.toFixed(3)}`:''}</td>
+        <td class="right"><button class="btn small danger" data-del="${p.id}">Suppr.</button></td>
+      `;
+      body.appendChild(tr);
+    });
+    // Totals
+    $('#tfootH').textContent = fmtHM(sumMin);
+    $('#tfootBrut').textContent = fmtMoney(sumBrut);
+    $('#tfootDed').textContent = fmtMoney(sumDed);
+    $('#tfootNet').textContent = fmtMoney(sumNet);
+    $('#tfootCost').textContent = fmtMoney(sumCost);
+
+    // KPIs
+    const weekStart = startOfISOWeek(new Date()); const weekEnd=new Date(weekStart); weekEnd.setDate(weekEnd.getDate()+7);
+    const isInWeek = p=>{ const d=fromISO(p.in); return d>=weekStart && d<weekEnd; };
+    const weekRows = state.punches.filter(isInWeek);
+    const totalWeekMin = weekRows.reduce((a,p)=>a+durMin(p),0);
+    const todayRows = state.punches.filter(p=> fmtDate(fromISO(p.in))===fmtDate(new Date()));
+    const totalTodayMin = todayRows.reduce((a,p)=>a+durMin(p),0);
+    $('#k_total').textContent = fmtHM(totalWeekMin);
+    $('#k_today').textContent = fmtHM(totalTodayMin);
+    $('#k_ot').textContent = fmtHM(Math.max(0, totalWeekMin - 40*60));
+    const active = state.punches.find(p=>!p.out);
+    $('#k_active').textContent = active ? `${active.employee} (${active.job})` : '—';
+
+    // Bind buttons
+    $$('#tbl [data-del]').forEach(btn=>btn.addEventListener('click', e=>{ const id=e.currentTarget.getAttribute('data-del'); state.punches=state.punches.filter(p=>p.id!==id); save(); rebuild(); }));
+    $$('#tbl [data-edit]').forEach(btn=>btn.addEventListener('click', e=>{ const id=e.currentTarget.getAttribute('data-edit'); const p=state.punches.find(x=>x.id===id); const val=Number(prompt("Minutes de pause", String(p.breakMin||0))||0); p.breakMin=Math.max(0,val); save(); rebuild(); }));
+  }
+
+  // Bind main buttons
+  function bindPunchButtons(inId,brId,outId){ $(inId).addEventListener('click', punchIn); $(brId).addEventListener('click', punchBreak); $(outId).addEventListener('click', punchOut); }
+  bindPunchButtons('#inBtn','#breakBtn','#outBtn'); bindPunchButtons('#inBtn2','#breakBtn2','#outBtn2');
+
+  $('#filterEmp').addEventListener('change', rebuild);
+  $('#filterJob').addEventListener('change', rebuild);
+  $('#exportBtn').addEventListener('click', ()=>{
+    const rows = [['date','employee','job','in','out','break_min','duration_min','gross','deductions','net','employer_cost','note','geo_in','geo_out']];
+    state.punches.forEach(p=>{
+      const dur=durMin(p); const pay=calcPayroll(p.employee, dur);
+      rows.push([ fmtDate(fromISO(p.in)), p.employee, p.job, p.in, p.out||'', String(p.breakMin||0), String(dur),
+        pay.gross.toFixed(2), pay.dedTotal.toFixed(2), pay.net.toFixed(2), pay.employerCost.toFixed(2),
+        p.note||'', p.geoIn?`${p.geoIn.lat},${p.geoIn.lng}`:'', p.geoOut?`${p.geoOut.lat},${p.geoOut.lng}`:''
+      ]);
+    });
+    const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`timepunch_paie_${Date.now()}.csv`; a.click(); URL.revokeObjectURL(url);
+  });
+  $('#printBtn').addEventListener('click', ()=>window.print());
+  $('#clearBtn').addEventListener('click', ()=>{ if(confirm('Effacer toutes les données locales ?')){ state={employees:[{name:"Gabriel Dubuc (Apprenti 3)",rate:41.69}],jobs:[],punches:[],settings:state.settings}; save(); location.reload(); }});
+  $('#demoBtn').addEventListener('click', ()=>{
+    const base = startOfISOWeek(new Date()); state.punches=[];
+    function add(name,job,day,h1,m1,h2,m2,breakMin=30){
+      const d1=new Date(base); d1.setDate(d1.getDate()+day); d1.setHours(h1,m1,0,0);
+      const d2=new Date(base); d2.setDate(d2.getDate()+day); d2.setHours(h2,m2,0,0);
+      state.punches.push({id:crypto.randomUUID(), employee:name, job, in:toISO(d1), out:toISO(d2), breakMin, note:'', geoIn:null, geoOut:null});
+    }
+    const name = state.employees[0].name;
+    add(name,'Usine IND-4022',0,7,0,15,30,30);
+    add(name,'Usine IND-4022',1,7,0,15,30,30);
+    add(name,'Usine IND-4022',2,7,0,15,30,30);
+    add(name,'Usine IND-4022',3,7,0,15,30,30);
+    add(name,'Site Pont Champlain',4,7,0,14,30,30);
+    save(); rebuild();
+  });
+
+  rebuild();
+})();
+</script>
+</body>
+</html>
